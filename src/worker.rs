@@ -24,6 +24,7 @@ pub enum WorkerCommand {
         output_dir: PathBuf,
         serial: u32,
         pin: String,
+        num_threads: u32,
     },
 }
 
@@ -109,6 +110,7 @@ pub fn spawn_worker() -> (Sender<WorkerCommand>, Receiver<WorkerMessage>) {
                     output_dir,
                     serial,
                     mut pin,
+                    num_threads,
                 } => {
                     let result = (|| -> anyhow::Result<()> {
                         let (pub_key, fp) = crate::yubikey::piv::read_public_key(serial)?;
@@ -118,11 +120,10 @@ pub fn spawn_worker() -> (Sender<WorkerCommand>, Receiver<WorkerMessage>) {
                             public_key: pub_key,
                             pin: Zeroizing::new(pin.as_bytes().to_vec()),
                         };
-                        // Zeroize the PIN string now that we have copied it
                         pin.zeroize();
 
                         let msg_tx_clone = msg_tx.clone();
-                        pipeline::decrypt_file(&ubk_path, &output_dir, &provider, |p| {
+                        pipeline::decrypt_file(&ubk_path, &output_dir, &provider, num_threads, |p| {
                             let _ = msg_tx_clone.send(WorkerMessage::Progress(p));
                         })
                     })();

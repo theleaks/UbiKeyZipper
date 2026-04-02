@@ -132,6 +132,7 @@ pub fn decrypt_file<F: Fn(Progress)>(
     ubk_path: &Path,
     output_dir: &Path,
     key_provider: &dyn KeyProvider,
+    _num_threads: u32,
     on_progress: F,
 ) -> Result<()> {
     // Stage 1: Read file

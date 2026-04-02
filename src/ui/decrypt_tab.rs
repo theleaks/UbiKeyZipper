@@ -78,6 +78,15 @@ pub fn render(ui: &mut Ui, app: &mut UbiKeyZipperApp) {
     }
     ui.add_space(12.0);
 
+    // CPU Threads slider
+    ui.label(egui::RichText::new("CPU Threads:").size(14.0));
+    ui.horizontal(|ui| {
+        let mut threads = app.num_threads as f32;
+        ui.add(egui::Slider::new(&mut threads, 1.0..=(app.max_threads as f32)).integer().text("threads"));
+        app.num_threads = threads as u32;
+    });
+    ui.add_space(12.0);
+
     // Export location
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new("Export to:").size(14.0));
@@ -133,6 +142,7 @@ pub fn render(ui: &mut Ui, app: &mut UbiKeyZipperApp) {
                     output_dir: PathBuf::from(app.decrypt_output.as_ref().unwrap()),
                     serial: app.decrypt_yubikey.unwrap(),
                     pin: app.decrypt_pin.clone(),
+                    num_threads: app.num_threads,
                 });
                 // Zeroize the PIN in the UI after sending to worker
                 app.decrypt_pin.zeroize();

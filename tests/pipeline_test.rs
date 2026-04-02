@@ -46,7 +46,7 @@ fn test_full_encrypt_decrypt_pipeline() {
     assert!(ubk_path.exists());
 
     let dst_dir = TempDir::new().unwrap();
-    pipeline::decrypt_file(&ubk_path, dst_dir.path(), &provider, |_| {}).unwrap();
+    pipeline::decrypt_file(&ubk_path, dst_dir.path(), &provider, 2, |_| {}).unwrap();
 
     assert_eq!(fs::read_to_string(dst_dir.path().join("secret.txt")).unwrap(), "Top secret data!");
     assert_eq!(fs::read_to_string(dst_dir.path().join("inner/deep.txt")).unwrap(), "Deep secret");
@@ -68,6 +68,6 @@ fn test_encrypt_with_backup_key() {
 
     // Decrypt with backup key
     let dst_dir = TempDir::new().unwrap();
-    pipeline::decrypt_file(&ubk_path, dst_dir.path(), &backup, |_| {}).unwrap();
+    pipeline::decrypt_file(&ubk_path, dst_dir.path(), &backup, 1, |_| {}).unwrap();
     assert_eq!(fs::read_to_string(dst_dir.path().join("data.txt")).unwrap(), "Backup test data");
 }
