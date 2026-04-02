@@ -1,6 +1,6 @@
 [package]
 name = "ubikeyzipper"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Encrypt and compress folders with YubiKey PIV hardware security — AES-256-GCM encryption, touch-to-decrypt, cross-platform GUI"
 license = "MIT"
@@ -52,6 +52,9 @@ x509-parser = "0.18.1"
 
 [dev-dependencies]
 tempfile = "3.27.0"
+
+[build-dependencies]
+winresource = "0.1"
 
 [profile.release]
 opt-level = 3

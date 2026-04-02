@@ -1,5 +1,4 @@
 use crate::core::archiver;
-use crate::core::compression::{self, CompressionConfig};
 use crate::core::encryption;
 use crate::format::ubk::{self, KeySlot, UbkFile, UbkHeader};
 use anyhow::{Context, Result};
@@ -28,8 +27,7 @@ pub trait KeyProvider {
 }
 
 // Encrypt stage weights (must sum to 1.0)
-const ENC_ARCHIVE: f32 = 0.10;
-const ENC_COMPRESS: f32 = 0.40;
+const ENC_COMPRESS: f32 = 0.50;
 const ENC_WRAP: f32 = 0.05;
 const ENC_ENCRYPT: f32 = 0.35;
 const ENC_WRITE: f32 = 0.10;
@@ -38,8 +36,7 @@ const ENC_WRITE: f32 = 0.10;
 const DEC_READ: f32 = 0.10;
 const DEC_UNWRAP: f32 = 0.05;
 const DEC_DECRYPT: f32 = 0.35;
-const DEC_DECOMPRESS: f32 = 0.40;
-const DEC_EXTRACT: f32 = 0.10;
+const DEC_EXTRACT: f32 = 0.50;
 
 fn stage_progress(stage: &'static str, stage_start: f32, stage_weight: f32, inner: f32) -> Progress {
     Progress {
@@ -48,7 +45,7 @@ fn stage_progress(stage: &'static str, stage_start: f32, stage_weight: f32, inne
     }
 }
 
-/// Encrypt a folder: tar -> zstd -> AES-256-GCM -> .ubk file.
+/// Encrypt a folder: tar+zstd (streaming) -> AES-256-GCM -> .ubk file.
 pub fn encrypt_folder<F: Fn(Progress)>(
     folder: &Path,
     output: &Path,
@@ -57,25 +54,18 @@ pub fn encrypt_folder<F: Fn(Progress)>(
     config: &EncryptConfig,
     on_progress: F,
 ) -> Result<()> {
-    // Stage 1: Archive
-    on_progress(stage_progress("Archiving...", 0.0, ENC_ARCHIVE, 0.0));
-    let mut tar_data = archiver::archive_folder(folder).context("failed to archive folder")?;
-    on_progress(stage_progress("Archiving...", 0.0, ENC_ARCHIVE, 1.0));
+    // Stage 1: Archive + Compress (streaming tar -> zstd)
+    on_progress(stage_progress("Compressing...", 0.0, ENC_COMPRESS, 0.0));
+    let mut compressed = archiver::archive_folder_compressed(
+        folder,
+        config.compression_level,
+        config.num_threads,
+    )
+    .context("failed to archive and compress folder")?;
+    on_progress(stage_progress("Compressing...", 0.0, ENC_COMPRESS, 1.0));
 
-    // Stage 2: Compress
-    let base = ENC_ARCHIVE;
-    on_progress(stage_progress("Compressing...", base, ENC_COMPRESS, 0.0));
-    let comp_config = CompressionConfig {
-        level: config.compression_level,
-        num_threads: config.num_threads,
-    };
-    let mut compressed = compression::compress(&tar_data, &comp_config).context("compression failed")?;
-    tar_data.zeroize();
-    drop(tar_data);
-    on_progress(stage_progress("Compressing...", base, ENC_COMPRESS, 1.0));
-
-    // Stage 3: Wrap key
-    let base = ENC_ARCHIVE + ENC_COMPRESS;
+    // Stage 2: Wrap key
+    let base = ENC_COMPRESS;
     on_progress(stage_progress("Wrapping key (touch YubiKey)...", base, ENC_WRAP, 0.0));
     let session_key: Zeroizing<Vec<u8>> = encryption::generate_session_key();
 
@@ -96,8 +86,8 @@ pub fn encrypt_folder<F: Fn(Progress)>(
     }
     on_progress(stage_progress("Wrapping key...", base, ENC_WRAP, 1.0));
 
-    // Stage 4: Encrypt
-    let base = ENC_ARCHIVE + ENC_COMPRESS + ENC_WRAP;
+    // Stage 3: Encrypt
+    let base = ENC_COMPRESS + ENC_WRAP;
     on_progress(stage_progress("Encrypting...", base, ENC_ENCRYPT, 0.0));
 
     let header = UbkHeader { key_slots };
@@ -109,8 +99,8 @@ pub fn encrypt_folder<F: Fn(Progress)>(
     drop(compressed);
     on_progress(stage_progress("Encrypting...", base, ENC_ENCRYPT, 1.0));
 
-    // Stage 5: Write file
-    let base = ENC_ARCHIVE + ENC_COMPRESS + ENC_WRAP + ENC_ENCRYPT;
+    // Stage 4: Write file
+    let base = ENC_COMPRESS + ENC_WRAP + ENC_ENCRYPT;
     on_progress(stage_progress("Writing file...", base, ENC_WRITE, 0.0));
     let ubk = UbkFile {
         header,
@@ -127,7 +117,7 @@ pub fn encrypt_folder<F: Fn(Progress)>(
     Ok(())
 }
 
-/// Decrypt a .ubk file: read -> AES-256-GCM decrypt -> zstd decompress -> tar extract.
+/// Decrypt a .ubk file: read -> AES-256-GCM decrypt -> zstd+tar extract (streaming).
 pub fn decrypt_file<F: Fn(Progress)>(
     ubk_path: &Path,
     output_dir: &Path,
@@ -163,18 +153,12 @@ pub fn decrypt_file<F: Fn(Progress)>(
         .context("decryption failed")?;
     on_progress(stage_progress("Decrypting...", base, DEC_DECRYPT, 1.0));
 
-    // Stage 4: Decompress
+    // Stage 4: Extract (streaming zstd -> tar)
     let base = DEC_READ + DEC_UNWRAP + DEC_DECRYPT;
-    on_progress(stage_progress("Decompressing...", base, DEC_DECOMPRESS, 0.0));
-    let tar_data = compression::decompress(&compressed).context("decompression failed")?;
+    on_progress(stage_progress("Extracting...", base, DEC_EXTRACT, 0.0));
+    archiver::extract_compressed_tar(&compressed, output_dir).context("extraction failed")?;
     compressed.zeroize();
     drop(compressed);
-    on_progress(stage_progress("Decompressing...", base, DEC_DECOMPRESS, 1.0));
-
-    // Stage 5: Extract
-    let base = DEC_READ + DEC_UNWRAP + DEC_DECRYPT + DEC_DECOMPRESS;
-    on_progress(stage_progress("Extracting...", base, DEC_EXTRACT, 0.0));
-    archiver::extract_tar(&tar_data, output_dir).context("extraction failed")?;
 
     on_progress(Progress { stage: "Done!", percent: 1.0 });
     Ok(())
