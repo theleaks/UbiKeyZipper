@@ -56,12 +56,12 @@ pub fn encrypt_folder<F: Fn(Progress)>(
 ) -> Result<()> {
     // Stage 1: Archive + Compress (streaming tar -> zstd)
     on_progress(stage_progress("Compressing...", 0.0, ENC_COMPRESS, 0.0));
-    let mut compressed = archiver::archive_folder_compressed(
-        folder,
-        config.compression_level,
-        config.num_threads,
-    )
-    .context("failed to archive and compress folder")?;
+    let mut compressed = if folder.is_file() {
+        archiver::archive_file_compressed(folder, config.compression_level, config.num_threads)
+    } else {
+        archiver::archive_folder_compressed(folder, config.compression_level, config.num_threads)
+    }
+    .context("failed to archive and compress")?;
     on_progress(stage_progress("Compressing...", 0.0, ENC_COMPRESS, 1.0));
 
     // Stage 2: Wrap key

@@ -5,23 +5,61 @@ use crate::worker::WorkerCommand;
 use egui::Ui;
 use std::path::PathBuf;
 
+fn calculate_size(path: &std::path::Path) -> std::io::Result<u64> {
+    if path.is_file() {
+        Ok(std::fs::metadata(path)?.len())
+    } else {
+        calculate_dir_size(path)
+    }
+}
+
+fn calculate_dir_size(path: &std::path::Path) -> std::io::Result<u64> {
+    let mut total = 0u64;
+    for entry in std::fs::read_dir(path)? {
+        let entry = entry?;
+        let meta = entry.metadata()?;
+        if meta.is_file() {
+            total += meta.len();
+        } else if meta.is_dir() {
+            total += calculate_dir_size(&entry.path())?;
+        }
+    }
+    Ok(total)
+}
+
+fn format_size(bytes: u64) -> String {
+    if bytes < 1024 {
+        return format!("{} B", bytes);
+    }
+    if bytes < 1024 * 1024 {
+        return format!("{:.1} KB", bytes as f64 / 1024.0);
+    }
+    if bytes < 1024 * 1024 * 1024 {
+        return format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0));
+    }
+    format!("{:.2} GB", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
+}
+
 pub fn render(ui: &mut Ui, app: &mut UbiKeyZipperApp) {
-    ui.heading(egui::RichText::new("Encrypt Folder").size(22.0).strong());
+    ui.heading(egui::RichText::new("Encrypt").size(22.0).strong());
     ui.add_space(16.0);
 
-    // Folder selection
+    // Folder / file selection
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new("Folder:").size(14.0));
+        ui.label(egui::RichText::new("Source:").size(14.0));
         let folder_text = app
             .encrypt_folder
             .as_deref()
-            .unwrap_or("No folder selected");
+            .unwrap_or("No folder or file selected");
         ui.label(
             egui::RichText::new(folder_text)
                 .size(13.0)
                 .color(egui::Color32::GRAY),
         );
-        if ui.button("Select...").clicked()
+    });
+
+    ui.horizontal(|ui| {
+        if ui.button("Select Folder...").clicked()
             && !app.is_working
             && let Some(folder) = rfd::FileDialog::new().pick_folder()
         {
@@ -32,7 +70,31 @@ pub fn render(ui: &mut Ui, app: &mut UbiKeyZipperApp) {
             app.encrypt_folder = Some(folder.display().to_string());
             app.encrypt_output = Some(format!("{}.ubk", folder_name));
         }
+        if ui.button("Select File...").clicked()
+            && !app.is_working
+            && let Some(file) = rfd::FileDialog::new().pick_file()
+        {
+            let file_name = file
+                .file_stem()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| "output".into());
+            app.encrypt_folder = Some(file.display().to_string());
+            app.encrypt_output = Some(format!("{}.ubk", file_name));
+        }
     });
+
+    // File size display
+    if let Some(ref folder_path) = app.encrypt_folder {
+        let path = std::path::Path::new(folder_path);
+        if let Ok(size) = calculate_size(path) {
+            ui.label(
+                egui::RichText::new(format_size(size))
+                    .size(12.0)
+                    .color(egui::Color32::GRAY),
+            );
+        }
+    }
+
     ui.add_space(12.0);
 
     // YubiKey selection

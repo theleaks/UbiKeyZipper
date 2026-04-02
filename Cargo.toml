@@ -1,6 +1,6 @@
 [package]
 name = "ubikeyzipper"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "Encrypt and compress folders with YubiKey PIV hardware security — AES-256-GCM encryption, touch-to-decrypt, cross-platform GUI"
 license = "MIT"

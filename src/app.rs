@@ -31,6 +31,9 @@ pub struct UbiKeyZipperApp {
     pub decrypt_yubikey: Option<u32>,
     pub decrypt_pin: String,
 
+    // UI preferences
+    pub dark_mode: bool,
+
     // Shared state
     pub is_working: bool,
     pub progress_stage: String,
@@ -62,6 +65,7 @@ impl UbiKeyZipperApp {
             decrypt_output: None,
             decrypt_yubikey: None,
             decrypt_pin: String::new(),
+            dark_mode: true,
             is_working: false,
             progress_stage: String::new(),
             progress_percent: 0.0,
@@ -114,6 +118,42 @@ impl eframe::App for UbiKeyZipperApp {
             ui.ctx().request_repaint();
         }
 
+        // Handle dropped files
+        let dropped: Vec<_> = ui.ctx().input(|i| i.raw.dropped_files.clone());
+        for file in &dropped {
+            if let Some(path) = &file.path {
+                if path.is_dir() {
+                    self.current_tab = Tab::Encrypt;
+                    let folder_name = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "output".into());
+                    self.encrypt_folder = Some(path.display().to_string());
+                    self.encrypt_output = Some(format!("{}.ubk", folder_name));
+                } else if path.extension().is_some_and(|e| e == "ubk") {
+                    self.current_tab = Tab::Decrypt;
+                    self.decrypt_file = Some(path.display().to_string());
+                } else if path.is_file() {
+                    // Single file -> encrypt tab
+                    self.current_tab = Tab::Encrypt;
+                    let file_name = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "output".into());
+                    self.encrypt_folder = Some(path.display().to_string());
+                    self.encrypt_output = Some(format!("{}.ubk", file_name));
+                }
+            }
+        }
+
+        // Keyboard shortcuts
+        if ui.ctx().input(|i| i.key_pressed(egui::Key::E) && i.modifiers.ctrl) {
+            self.current_tab = Tab::Encrypt;
+        }
+        if ui.ctx().input(|i| i.key_pressed(egui::Key::D) && i.modifiers.ctrl) {
+            self.current_tab = Tab::Decrypt;
+        }
+
         egui::Panel::left("sidebar")
             .exact_size(140.0)
             .frame(
@@ -153,6 +193,25 @@ impl eframe::App for UbiKeyZipperApp {
                     self.current_tab = Tab::Decrypt;
                     self.error_message = None;
                     self.success_message = None;
+                }
+
+                ui.add_space(20.0);
+                ui.separator();
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new("Theme").size(12.0).color(egui::Color32::GRAY));
+                if ui
+                    .selectable_label(!self.dark_mode, "Light")
+                    .clicked()
+                {
+                    self.dark_mode = false;
+                    ui.ctx().set_visuals(egui::Visuals::light());
+                }
+                if ui
+                    .selectable_label(self.dark_mode, "Dark")
+                    .clicked()
+                {
+                    self.dark_mode = true;
+                    ui.ctx().set_visuals(theme::dark_theme());
                 }
             });
 

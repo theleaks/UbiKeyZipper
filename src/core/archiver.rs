@@ -58,6 +58,29 @@ pub fn archive_folder_compressed(folder: &Path, level: i32, num_threads: u32) ->
     Ok(compressed)
 }
 
+/// Archive a single file into a compressed stream.
+pub fn archive_file_compressed(file_path: &Path, level: i32, num_threads: u32) -> Result<Vec<u8>> {
+    let mut encoder =
+        zstd::Encoder::new(Vec::new(), level).context("failed to create zstd encoder")?;
+    encoder
+        .multithread(num_threads)
+        .context("failed to set zstd threads")?;
+
+    {
+        let mut builder = Builder::new(&mut encoder);
+        let file_name = file_path
+            .file_name()
+            .context("file has no name")?;
+        builder
+            .append_path_with_name(file_path, file_name)
+            .context("failed to add file to archive")?;
+        builder.finish().context("failed to finish tar archive")?;
+    }
+
+    let compressed = encoder.finish().context("failed to finish zstd compression")?;
+    Ok(compressed)
+}
+
 /// Extract tar bytes to a destination folder.
 pub fn extract_tar(tar_bytes: &[u8], dest: &Path) -> Result<()> {
     let cursor = Cursor::new(tar_bytes);

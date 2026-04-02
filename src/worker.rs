@@ -98,6 +98,7 @@ pub fn spawn_worker() -> (Sender<WorkerCommand>, Receiver<WorkerMessage>) {
 
                     match result {
                         Ok(()) => {
+                            crate::core::audit::log_event("ENCRYPT", &format!("folder={} output={}", folder.display(), output.display()));
                             let _ = msg_tx.send(WorkerMessage::Done);
                         }
                         Err(e) => {
@@ -130,6 +131,7 @@ pub fn spawn_worker() -> (Sender<WorkerCommand>, Receiver<WorkerMessage>) {
 
                     match result {
                         Ok(()) => {
+                            crate::core::audit::log_event("DECRYPT", &format!("file={} output={}", ubk_path.display(), output_dir.display()));
                             let _ = msg_tx.send(WorkerMessage::Done);
                         }
                         Err(e) => {
