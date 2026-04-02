@@ -1,3 +1,5 @@
+#![windows_subsystem = "windows"]
+
 use eframe::egui;
 use ubikeyzipper::app::UbiKeyZipperApp;
 use ubikeyzipper::ui::theme;

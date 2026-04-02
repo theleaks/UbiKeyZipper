@@ -2,7 +2,9 @@ use egui::{Color32, CornerRadius, Ui, Vec2};
 
 pub fn progress_bar(ui: &mut Ui, progress: f32, label: &str) {
     ui.add_space(4.0);
-    let bar = egui::ProgressBar::new(progress).text(label).animate(true);
+    let pct = (progress * 100.0).round() as u32;
+    let text = format!("{} ({}%)", label, pct);
+    let bar = egui::ProgressBar::new(progress).text(text).animate(true);
     ui.add(bar);
     ui.add_space(4.0);
 }
